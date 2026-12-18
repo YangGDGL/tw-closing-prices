@@ -22,6 +22,45 @@ export function rocFromIso(text) {
   return m ? `${Number(m[1]) - 1911}${m[2]}${m[3]}` : null;
 }
 
+/** One CSV line into cells: quoted cells may hold commas; TWSE writes some codes as ="0050". */
+export function csvCells(line) {
+  const cells = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else cur += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") {
+      cells.push(cur);
+      cur = "";
+    } else cur += c;
+  }
+  cells.push(cur);
+  return cells.map((v) => v.trim().replace(/^=/, "").replace(/^"(.*)"$/, "$1").trim());
+}
+
+/**
+ * The same shape as the JSON answer from the CSV one. The site sometimes answers CSV even when
+ * asked for JSON; lines before the header (a title) and after the table (notes) are dropped.
+ */
+export function fromCsv(text) {
+  const lines = String(text).replace(/^\uFEFF/, "").split(/\r?\n/);
+  const head = lines.findIndex((l) => l.includes("證券代號") && l.includes("收盤價"));
+  if (head < 0) throw new Error("no header line");
+  const fields = csvCells(lines[head]);
+  const data = lines
+    .slice(head + 1)
+    .map(csvCells)
+    .filter((r) => r.length >= fields.length);
+  return { fields, data };
+}
+
 /** The rows to publish, sorted by code; throws when the answer cannot be trusted. */
 export function toPublish(answer) {
   if (!answer || typeof answer !== "object") throw new Error("answer is not an object");
@@ -58,7 +97,8 @@ async function download() {
       });
       if (res.status >= 400 && res.status < 500) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const text = await res.text();
+      return text.trimStart().startsWith("{") ? JSON.parse(text) : fromCsv(text);
     } catch (e) {
       last = e;
       console.error(`try ${i}/${TRIES} failed: ${e.message}`);
