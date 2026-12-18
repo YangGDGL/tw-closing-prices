@@ -2,7 +2,8 @@
 // and keeps the fields hellomuhua.com reads: date, code, name and close.
 // Run: node scripts/fetch-tpex.mjs [output path]. Exits non-zero and leaves the old file
 // alone when the answer is missing or looks wrong, so a bad day never replaces a good one.
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 
 const SOURCE = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes";
 const TRIES = 4;
@@ -69,6 +70,7 @@ async function main() {
     console.log(`kept ${out}: it already has ${old[0].Date}, the source gave ${day}`);
     return;
   }
+  await mkdir(dirname(out), { recursive: true });
   await writeFile(out, render(rows));
   console.log(`wrote ${rows.length} rows for ${day} to ${out}`);
 }
