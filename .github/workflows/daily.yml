@@ -1,8 +1,8 @@
-name: 每日上櫃收盤價
+name: 每日台股收盤價
 
 on:
   schedule:
-    # 週一至週五台北時間 17:37、21:37（UTC 09:37、13:37）；櫃買中心當天傍晚後公布收盤價
+    # 週一至週五台北時間 17:37、21:37（UTC 09:37、13:37）；兩個交易所當天下午到傍晚公布收盤價
     - cron: "37 9 * * 1-5"
     - cron: "37 13 * * 1-5"
   workflow_dispatch:
@@ -25,16 +25,26 @@ jobs:
           node-version: 22
       - name: 測試
         run: node --test test/*.test.mjs
-      - name: 下載收盤價
+      # 一邊失敗不影響另一邊；兩邊都失敗時這次執行標為失敗
+      - name: 下載上市收盤價
+        id: twse
+        continue-on-error: true
+        run: node scripts/fetch-twse.mjs data/twse.json
+      - name: 下載上櫃收盤價
+        id: tpex
+        continue-on-error: true
         run: node scripts/fetch-tpex.mjs data/tpex.json
       - name: 有變更才存檔
         run: |
-          git add data/tpex.json
+          git add data/
           if git diff --cached --quiet; then
             echo "沒有新資料"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "上櫃收盤價 $(node -p 'require("./data/tpex.json")[0].Date')"
+          git commit -m "收盤價 上市 $(node -p 'require("./data/twse.json")[0]?.Date' 2>/dev/null) 上櫃 $(node -p 'require("./data/tpex.json")[0].Date')"
           git push
+      - name: 兩邊都失敗
+        if: steps.twse.outcome == 'failure' && steps.tpex.outcome == 'failure'
+        run: exit 1
