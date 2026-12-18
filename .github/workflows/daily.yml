@@ -1,0 +1,40 @@
+name: 每日上櫃收盤價
+
+on:
+  schedule:
+    # 週一至週五台北時間 17:37、21:37（UTC 09:37、13:37）；櫃買中心當天傍晚後公布收盤價
+    - cron: "37 9 * * 1-5"
+    - cron: "37 13 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 測試
+        run: node --test test/*.test.mjs
+      - name: 下載收盤價
+        run: node scripts/fetch-tpex.mjs data/tpex.json
+      - name: 有變更才存檔
+        run: |
+          git add data/tpex.json
+          if git diff --cached --quiet; then
+            echo "沒有新資料"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "上櫃收盤價 $(node -p 'require("./data/tpex.json")[0].Date')"
+          git push
