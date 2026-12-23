@@ -2,9 +2,10 @@ name: 每日台股收盤價
 
 on:
   schedule:
-    # 週一至週五台北時間 14:37、15:37、16:37、17:37、21:37（UTC 06:37–09:37、13:37）。
-    # 證交所約下午兩點多公布當天收盤價，櫃買中心較晚；有新資料才存檔，所以多跑幾次不會重複提交。
-    - cron: "37 6-9 * * 1-5"
+    # 週一至週五台北時間 13:07 啟動（UTC 05:07），等到 14:00 後每 10 分鐘檢查一次，
+    # 上市、上櫃都有當天資料就結束，最晚 18:00。GitHub 常晚將近一小時才啟動，所以提早排。
+    # 14:07、15:07 是備用：前一次還在跑時排隊，輪到時若資料已齊就直接結束。21:37 只補抓一次。
+    - cron: "7 5-7 * * 1-5"
     - cron: "37 13 * * 1-5"
   workflow_dispatch:
 
@@ -18,34 +19,19 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 320
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 排隊等到輪到時要拿最新的 main，不是排程當下的版本
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: 測試
         run: node --test test/*.test.mjs
-      # 一邊失敗不影響另一邊；兩邊都失敗時這次執行標為失敗
-      - name: 下載上市收盤價
-        id: twse
-        continue-on-error: true
-        run: node scripts/fetch-twse.mjs data/twse.json
-      - name: 下載上櫃收盤價
-        id: tpex
-        continue-on-error: true
-        run: node scripts/fetch-tpex.mjs data/tpex.json
-      - name: 有變更才存檔
+      - name: 等當天收盤價並存檔
         run: |
-          git add data/
-          if git diff --cached --quiet; then
-            echo "沒有新資料"
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "收盤價 上市 $(node -p 'require("./data/twse.json")[0]?.Date' 2>/dev/null) 上櫃 $(node -p 'require("./data/tpex.json")[0].Date')"
-          git push
-      - name: 兩邊都失敗
-        if: steps.twse.outcome == 'failure' && steps.tpex.outcome == 'failure'
-        run: exit 1
+          node scripts/watch.mjs

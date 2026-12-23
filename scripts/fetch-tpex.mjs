@@ -78,6 +78,6 @@ async function main() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   main().catch((e) => {
     console.error(`not updated: ${e.message}`);
-    process.exit(1);
+    process.exit(e.final ? 2 : 1); // 2: the exchange refused (HTTP 4xx)
   });
 }
