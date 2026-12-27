@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { taipei, watch } from "../scripts/watch.mjs";
+import { taipei, watch, monthFile } from "../scripts/watch.mjs";
 
 const TODAY = "1151224";
 const OLD = "1151223";
@@ -61,4 +61,11 @@ test("a refusal is not asked again; the other market goes on", async () => {
 
 test("no usable answer all day is reported", async () => {
   assert.deepEqual((await run("17:30", { twse: "14:00" }, { tpex: 1 })).silent, ["tpex"]);
+});
+
+test("每月檔案放在西元年月的資料夾，日期不對時不存", () => {
+  assert.equal(monthFile("data/twse.json", "1151231"), "data/months/2026-12/twse.json");
+  assert.equal(monthFile("data/tpex.json", "1160129"), "data/months/2027-01/tpex.json");
+  assert.equal(monthFile("data/twse.json", null), null);
+  assert.equal(monthFile("data/twse.json", "2026-12-31"), null);
 });

@@ -3,7 +3,8 @@
 // waiting itself instead of relying on many schedules.
 // Run: node scripts/watch.mjs   (commits and pushes data/ in the current repository)
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 
 const MARKETS = [
   { name: "上市", script: "scripts/fetch-twse.mjs", file: "data/twse.json" },
@@ -25,6 +26,16 @@ export function taipei(ms) {
     day: `${d.getUTCFullYear() - 1911}${two(d.getUTCMonth() + 1)}${two(d.getUTCDate())}`,
     minute: d.getUTCHours() * 60 + d.getUTCMinutes(),
   };
+}
+
+/**
+ * Where a day's closes are kept for its month: overwritten each trading day, so what stays is the
+ * month's last one. hellomuhua.com reads it to work out a month end nobody opened the site for.
+ */
+export function monthFile(file, day) {
+  const m = /^(\d{3})(\d{2})\d{2}$/.exec(day ?? "");
+  if (!m) return null;
+  return file.replace("data/", `data/months/${Number(m[1]) + 1911}-${m[2]}/`);
 }
 
 /**
@@ -72,6 +83,12 @@ function dayOf({ file }) {
 }
 
 function publish() {
+  for (const m of MARKETS) {
+    const to = monthFile(m.file, dayOf(m));
+    if (!to) continue;
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(m.file, to);
+  }
   git("add", "data/");
   if (git("diff", "--cached", "--name-only").trim() === "") return;
   git("commit", "-m", `收盤價 ${MARKETS.map((m) => `${m.name} ${dayOf(m)}`).join(" ")}`);
